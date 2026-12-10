@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>엔트로피 시뮬레이터</title>
+<style>
+  :root{
+    --bg:#fcfcfb; --card:#ffffff; --ink:#0b0b0b; --sub:#52514e; --line:#e6e5e0;
+    --blue:#2a78d6; --orange:#eb6834; --green:#1baf7a; --soft:#f3f2ee;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif;
+    line-height:1.55}
+  header{max-width:1080px;margin:0 auto;padding:28px 20px 8px}
+  h1{font-size:24px;margin:0 0 4px;letter-spacing:-0.3px}
+  header p{margin:0;color:var(--sub);font-size:14.5px}
+  nav{max-width:1080px;margin:14px auto 0;padding:0 20px;display:flex;gap:6px;flex-wrap:wrap}
+  nav button{border:1px solid var(--line);background:var(--card);color:var(--sub);padding:9px 16px;
+    border-radius:999px;font-size:14.5px;cursor:pointer;font-family:inherit}
+  nav button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  main{max-width:1080px;margin:0 auto;padding:16px 20px 40px}
+  section{display:none} section.on{display:block}
+  .lead{background:var(--soft);border-radius:12px;padding:12px 16px;font-size:14.5px;color:#2b2b29;margin-bottom:14px}
+  .grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .card h3{margin:0 0 8px;font-size:15.5px}
+  canvas{width:100%;display:block}
+  .controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:4px 0 10px;font-size:14px}
+  .controls label{display:flex;align-items:center;gap:8px;color:var(--sub)}
+  .btn{border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:8px;padding:7px 14px;
+    font-size:14px;cursor:pointer;font-family:inherit}
+  .btn.ghost{background:#fff;color:var(--ink)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{border:0;background:#fff;padding:6px 10px;font-size:13.5px;cursor:pointer;color:var(--sub);font-family:inherit}
+  .seg button.on{background:var(--blue);color:#fff}
+  input[type=range]{accent-color:var(--blue);width:150px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  .stat{background:var(--soft);border-radius:10px;padding:8px 10px}
+  .stat .k{font-size:12.5px;color:var(--sub)}
+  .stat .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+  .note{font-size:14.5px;color:var(--sub);margin-top:10px}
+  .eq{font-family:"Cambria Math","STIX Two Math","Times New Roman",serif;font-style:italic}
+  table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--sub);font-weight:600}
+  .tot td{font-weight:700}
+  footer{max-width:1080px;margin:0 auto;padding:0 20px 30px;font-size:12.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<header>
+  <h1>엔트로피 시뮬레이터</h1>
+</header>
+<nav>
+  <button class="on" data-tab="t2">① 두 칸 모형 · 스털링 근사</button>
+  <button data-tab="t3">② 가역 등온 팽창 vs 자유팽창</button>
+  <button data-tab="t1">③ 기체의 확산과 요동</button>
+</nav>
+<main>
+
+<!-- ② -->
+<section id="t2" class="on">
+  <div class="lead">각 분자가 확률 1/2로 왼쪽에 있으면 왼쪽 분자 수 n은 이항분포 B(N, 1/2)를 따르고, 비율 n/N의 표준편차(표본비율의 표준오차)인 상대 요동은 <span class="eq">σ/N = 1/(2√N)</span> 입니다.
+    또 경우의 수 계산에 쓰는 스털링 근사 <span class="eq">ln N! ≈ N ln N − N</span> 은 N이 클수록 정확해집니다. 슬라이더로 N을 바꿔 보세요.</div>
+  <div class="controls">
+    <label>입자 수 N <input type="range" id="nLog" min="1" max="5" step="0.05" value="2" style="width:260px"></label>
+    <b id="nVal" style="font-variant-numeric:tabular-nums">N = 100</b>
+  </div>
+  <div class="grid">
+    <div class="card"><h3>경우의 수의 분포 Ω(n) / Ω<sub>최대</sub></h3><canvas id="dChart" height="300"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">상대 요동 σ/N = 1/(2√N)</div><div class="v" id="dSig">–</div></div>
+        <div class="stat"><div class="k">점선 사이에 있을 확률</div><div class="v" id="dP">–</div></div>
+        <div class="stat"><div class="k">N = 10²⁴ 이라면 σ/N</div><div class="v">5×10⁻¹³</div></div>
+      </div>
+    </div>
+    <div class="card"><h3>스털링 근사의 상대 오차</h3><canvas id="eChart" height="300"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">ln N! (정확한 계산)</div><div class="v" id="eEx">–</div></div>
+        <div class="stat"><div class="k">N ln N − N (스털링 근사)</div><div class="v" id="eAp">–</div></div>
+        <div class="stat"><div class="k">상대 오차</div><div class="v" id="eErr">–</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">분포 그래프의 두 점선은 n/N = 1/2 ± σ/N 위치로, N이 크면 n/N이 이 사이에 있을 확률은 약 68%입니다(중심극한정리). N이 커질수록 이 범위가 1/2 가까이로 좁아집니다(큰수의 법칙). 점은 정수 n에서의 실제 값, 선은 모양을 보여 주는 보조선이며, N이 크면 점이 촘촘해져 곡선으로 보입니다. 스털링 근사의 오차 곡선은 정수 N에서 계산한 값을 이은 것이며, 주황색 점은 현재 N의 값입니다. 분자가 10²⁴개 정도인 거시적 기체에서는 분포가 사실상 한 점에 몰리므로, 엔트로피가 줄어드는 요동을 관찰할 수 없습니다.</p>
+</section>
+
+<!-- ③ -->
+<section id="t3">
+  <div class="lead">같은 처음 상태(부피 V₁)와 나중 상태(부피 V₂)를 잇는 두 과정을 비교합니다. <b>가역 등온 팽창</b>은 주위에서 열을 받아 일을 하고,
+    <b>자유팽창</b>은 칸막이만 치워 진공으로 퍼집니다. 기체의 엔트로피 변화는 같지만, 계와 주위를 합친 전체 엔트로피 변화는 다릅니다.</div>
+  <div class="controls">
+    <label>몰수 n <input type="range" id="mol" min="0.1" max="5" step="0.1" value="1"> <b id="molV">1.0 mol</b></label>
+    <label>온도 T <input type="range" id="temp" min="200" max="600" step="10" value="300"> <b id="tempV">300 K</b></label>
+    <label>부피비 V₂/V₁ <input type="range" id="ratio" min="1.1" max="4" step="0.1" value="2"> <b id="ratioV">2.0</b></label>
+  </div>
+  <div class="grid">
+    <div class="card"><h3>두 과정의 모습</h3><canvas id="pDraw" height="230"></canvas>
+      <table style="margin-top:10px">
+        <tr><th></th><th>가역 등온 팽창</th><th>자유팽창</th></tr>
+        <tr><td>흡수한 열 Q = nRT ln(V₂/V₁)</td><td id="q1"></td><td>0 J</td></tr>
+        <tr><td>기체가 한 일 W = Q (ΔU = 0)</td><td id="w1"></td><td>0 J</td></tr>
+        <tr><td>ΔS 기체 = nR ln(V₂/V₁)</td><td id="g1"></td><td id="g2"></td></tr>
+        <tr><td>ΔS 주위 = −Q/T</td><td id="u1"></td><td>0 J/K</td></tr>
+        <tr class="tot"><td>ΔS 전체 = ΔS 기체 + ΔS 주위</td><td id="t1v"></td><td id="t2v"></td></tr>
+      </table>
+    </div>
+    <div class="card"><h3>엔트로피 변화 비교 (J/K)</h3><canvas id="bChart" height="300"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">거시: ΔS = nR ln(V₂/V₁)</div><div class="v" id="mac">–</div></div>
+        <div class="stat"><div class="k">미시: ΔS = Nk ln(V₂/V₁)</div><div class="v" id="mic">–</div></div>
+        <div class="stat"><div class="k">경우의 수 증가 Ω₂/Ω₁</div><div class="v" id="omr">–</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">거시적 계산(열 ÷ 온도)과 미시적 계산(경우의 수)이 같은 값을 주는 조건이 k = R/N<sub>A</sub>, 즉 볼츠만 상수입니다. 자유팽창은 비가역 과정이므로 전체 엔트로피가 nR ln(V₂/V₁)만큼 증가합니다. 막대 그래프의 세로축은 −60 ~ 60 J/K로 고정하여, 몰수·온도·부피비에 따른 변화량을 직접 비교할 수 있습니다.</p>
+</section>
+
+<!-- ③ 확산 -->
+<section id="t1">
+  <div class="lead">처음에 모든 분자는 왼쪽 칸에 있습니다. 매 순간 <b>무작위로 고른 분자 하나</b>가 구멍을 지나 반대편으로 옮겨 갑니다.
+    왼쪽에 n개가 있는 거시상태의 경우의 수 <span class="eq">Ω(n) = N! / n!(N−n)!</span> 로 엔트로피 <span class="eq">S = k ln Ω</span> 를 계산합니다.
+    분자 수를 바꿔 가며 엔트로피가 줄어드는 순간이 얼마나 자주 나타나는지 비교해 보세요.</div>
+  <div class="controls">
+    <span>분자 수 N</span>
+    <span class="seg" id="nSeg"></span>
+    <label>속도 <input type="range" id="speed" min="1" max="20" value="6"></label>
+    <button class="btn" id="play">시작</button>
+    <button class="btn ghost" id="reset">처음 상태로</button>
+  </div>
+  <div class="grid">
+    <div class="card"><h3>상자 속 분자</h3><canvas id="box" height="300"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">왼쪽 / 오른쪽</div><div class="v" id="sLR">–</div></div>
+        <div class="stat"><div class="k">경우의 수 Ω = N! / n!(N−n)!</div><div class="v" id="sOmega">–</div></div>
+        <div class="stat"><div class="k">S / k = ln Ω</div><div class="v" id="sS">–</div></div>
+      </div>
+    </div>
+    <div class="card"><h3>엔트로피의 시간 변화 (S / S<sub>최대</sub>)</h3><canvas id="sChart" height="300"></canvas>
+      <div class="stats">
+        <div class="stat"><div class="k">현재 S / S<sub>최대</sub></div><div class="v" id="sRatio">–</div></div>
+        <div class="stat"><div class="k">평형 후 최솟값</div><div class="v" id="sMin">–</div></div>
+        <div class="stat"><div class="k">S가 줄어든 단계</div><div class="v" id="sDrop">–</div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">시간 단위: 분자 1개당 이동 횟수(이동 횟수 ÷ N). ‘평형 후 최솟값’은 시간 2 이후의 최솟값입니다. N = 10이면 엔트로피가 최댓값보다 크게 떨어지는 요동이 자주 보이지만, N = 1,000 이상이면 요동이 1% 이내로 줄어듭니다.</p>
+</section>
+
+</main>
+<footer>© 2026 정해윤 · 충남고등학교 역학과 에너지 심화탐구 프로젝트<br>도움을 주신 분: [도움을 준 분들을 기재]</footer>
+
+<script>
+(() => {
+  const C = {blue:'#2a78d6', orange:'#eb6834', green:'#1baf7a', ink:'#0b0b0b', sub:'#52514e', line:'#e6e5e0', soft:'#f3f2ee'};
+  const FONT = '"Pretendard","Apple SD Gothic Neo","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif';
+
+  // ln n! 표 (n ≤ 100000)
+  const MAXN = 100000, LF = new Float64Array(MAXN + 1);
+  for (let i = 2; i <= MAXN; i++) LF[i] = LF[i - 1] + Math.log(i);
+  const lnC = (N, n) => LF[N] - LF[n] - LF[N - n];
+
+  // 캔버스 준비 (고해상도)
+  function prep(cv) {
+    if (!cv.dataset.h) cv.dataset.h = cv.getAttribute('height');
+    const r = window.devicePixelRatio || 1, w = cv.clientWidth, h = +cv.dataset.h;
+    if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); cv.style.height = h + 'px'; }
+    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+  }
+  // 축 그리기
+  function axes(g, w, h, o) {
+    const L = 52, R = 30, T = 12, B = 40, pw = w - L - R, ph = h - T - B;
+    const X = v => L + (o.xlog ? (Math.log10(v) - Math.log10(o.x0)) / (Math.log10(o.x1) - Math.log10(o.x0)) : (v - o.x0) / (o.x1 - o.x0)) * pw;
+    const Y = v => T + (1 - (v - o.y0) / (o.y1 - o.y0)) * ph;
+    g.font = '12px ' + FONT; g.lineWidth = 1;
+    o.yt.forEach(v => { g.strokeStyle = C.line; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(L + pw, Y(v)); g.stroke();
+      g.fillStyle = C.sub; g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(o.yf ? o.yf(v) : v, L - 6, Y(v)); });
+    o.xt.forEach(v => { g.fillStyle = C.sub; g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(o.xf ? o.xf(v) : v, X(v), T + ph + 6); });
+    g.strokeStyle = '#8a8984'; g.beginPath(); g.moveTo(L, T); g.lineTo(L, T + ph); g.lineTo(L + pw, T + ph); g.stroke();
+    g.fillStyle = C.ink; g.font = '12.5px ' + FONT; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(o.xl, L + pw / 2, h - 2);
+    return {X, Y, L, T, pw, ph};
+  }
+
+  // 탭 전환
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === b.dataset.tab));
+    drawAll();
+  });
+
+  // ───────── ① 확산 ─────────
+  const NS = [10, 50, 100, 500, 1000, 2000];
+  let binW = 0.1, N = 10, parts = [], nL = 0, hops = 0, hist = [], drops = 0, minAfter = 1, acc = 0, running = false;
+  const seg = document.getElementById('nSeg');
+  NS.forEach(v => { const b = document.createElement('button'); b.textContent = v.toLocaleString(); b.onclick = () => { N = v; reset1(); }; seg.appendChild(b); });
+  function reset1() {
+    seg.querySelectorAll('button').forEach((b, i) => b.classList.toggle('on', NS[i] === N));
+    parts = []; for (let i = 0; i < N; i++) parts.push({s: 0, x: Math.random(), y: Math.random()});
+    nL = N; hops = 0; drops = 0; minAfter = 1; acc = 0; hist = [[0, 0]]; binW = 1 / N; draw1(); stats1();
+  }
+  const Smax = () => lnC(N, N >> 1);
+  function step1() {
+    const i = Math.floor(Math.random() * N), p = parts[i], before = lnC(N, nL);
+    p.s ^= 1; nL += p.s ? -1 : 1; p.x = p.s ? Math.random() * 0.12 : 1 - Math.random() * 0.12; p.y = 0.35 + Math.random() * 0.3;
+    hops++; const S = lnC(N, nL); if (S < before - 1e-12) drops++;
+    const t = hops / N, r = S / Smax(); if (t > 2 && r < minAfter) minAfter = r;
+    if (t - hist[hist.length - 1][0] >= binW - 1e-12) hist.push([t, r]);
+    if (hist.length > 3000) { binW *= 2; const nh = [hist[0]]; for (const pt of hist) if (pt[0] - nh[nh.length - 1][0] >= binW - 1e-12) nh.push(pt); hist = nh; }
+  }
+  function fmtOmega(lnO) {
+    if (lnO < Math.log(1e9)) return Math.round(Math.exp(lnO)).toLocaleString();
+    const e = lnO / Math.LN10, ex = Math.floor(e); return (10 ** (e - ex)).toFixed(2) + '×10' + sup(ex);
+  }
+  const sup = n => String(n).split('').map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] || '⁻').join('');
+  function stats1() {
+    const S = lnC(N, nL);
+    document.getElementById('sLR').textContent = nL + ' / ' + (N - nL);
+    document.getElementById('sOmega').textContent = fmtOmega(S);
+    document.getElementById('sS').textContent = S.toFixed(S < 100 ? 2 : 1);
+    document.getElementById('sRatio').textContent = (S / Smax() * 100).toFixed(1) + '%';
+    document.getElementById('sMin').textContent = hops / N > 2 ? (minAfter * 100).toFixed(1) + '%' : '–';
+    document.getElementById('sDrop').textContent = hops ? (drops / hops * 100).toFixed(0) + '%' : '–';
+  }
+  function draw1() {
+    const [g, w, h] = prep(document.getElementById('box'));
+    const pad = 10, bw = w - 2 * pad, bh = h - 2 * pad, mid = pad + bw / 2, hole = 40;
+    g.fillStyle = '#f7f6f2'; g.fillRect(pad, pad, bw, bh);
+    g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(pad, pad, bw, bh);
+    g.beginPath(); g.moveTo(mid, pad); g.lineTo(mid, h / 2 - hole / 2); g.moveTo(mid, h / 2 + hole / 2); g.lineTo(mid, pad + bh); g.stroke();
+    const rad = N <= 10 ? 7 : N <= 100 ? 4.5 : N <= 500 ? 2.6 : 1.8, half = bw / 2 - 2 * rad - 4;
+    parts.forEach(p => {
+      p.x = Math.min(1, Math.max(0, p.x + (Math.random() - .5) * .06)); p.y = Math.min(1, Math.max(0, p.y + (Math.random() - .5) * .06));
+      const x0 = p.s ? mid + rad + 4 : pad + rad + 2, x = x0 + p.x * half, y = pad + rad + 2 + p.y * (bh - 2 * rad - 4);
+      g.fillStyle = p.s ? C.orange : C.blue; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill();
+    });
+    g.fillStyle = C.sub; g.font = '13px ' + FONT; g.textAlign = 'center';
+    g.fillText('왼쪽 ' + nL, pad + bw / 4, pad + 16); g.fillText('오른쪽 ' + (N - nL), pad + 3 * bw / 4, pad + 16);
+    // 그래프
+    const [q, W, H] = prep(document.getElementById('sChart'));
+    const tMax = Math.max(6, Math.ceil(hops / N));
+    const xt = []; const st = tMax <= 12 ? 1 : Math.ceil(tMax / 8); for (let t = 0; t <= tMax; t += st) xt.push(t);
+    const A = axes(q, W, H, {x0: 0, x1: tMax, y0: 0, y1: 1.05, yt: [0, .2, .4, .6, .8, 1], yf: v => v.toFixed(1), xt, xl: '시간 (분자 1개당 이동 횟수)'});
+    q.strokeStyle = C.blue; q.lineWidth = 2; q.beginPath();
+    hist.forEach(([t, r], k) => { const x = A.X(t), y = A.Y(r); k ? q.lineTo(x, y) : q.moveTo(x, y); }); q.stroke();
+  }
+  function loop() {
+    if (running) { acc += N * (+document.getElementById('speed').value) / 400; let k = Math.floor(acc); acc -= k; while (k--) step1(); stats1(); }
+    if (document.getElementById('t1').classList.contains('on')) draw1();
+    requestAnimationFrame(loop);
+  }
+  document.getElementById('play').onclick = e => { running = !running; e.target.textContent = running ? '정지' : '시작'; };
+  document.getElementById('reset').onclick = reset1;
+
+  // ───────── ② 분포 · 스털링 ─────────
+  function draw2() {
+    const N2 = Math.round(10 ** +document.getElementById('nLog').value);
+    document.getElementById('nVal').textContent = 'N = ' + N2.toLocaleString();
+    const sig = 0.5 / Math.sqrt(N2), mx = lnC(N2, N2 >> 1);
+    document.getElementById('dSig').textContent = (sig * 100).toFixed(sig < .01 ? 2 : 1) + '%';
+    // P(|n/N - 1/2| > 0.01)
+    let pin = 0; const lo2 = Math.ceil(N2 * (0.5 - sig) - 1e-9), hi2 = Math.floor(N2 * (0.5 + sig) + 1e-9);
+    for (let n = lo2; n <= hi2; n++) pin += Math.exp(lnC(N2, n) - N2 * Math.LN2);
+    document.getElementById('dP').textContent = (Math.min(1, pin) * 100).toFixed(1) + '%';
+    const [g, w, h] = prep(document.getElementById('dChart'));
+    const A = axes(g, w, h, {x0: 0, x1: 1, y0: 0, y1: 1.05, yt: [0, .25, .5, .75, 1], yf: v => v.toFixed(2), xt: [0, .25, .5, .75, 1], xl: '왼쪽 칸 분자의 비율 n/N'});
+    g.setLineDash([4, 4]); g.strokeStyle = C.sub; g.lineWidth = 1;
+    [.5 - sig, .5 + sig].forEach(v => { g.beginPath(); g.moveTo(A.X(v), A.Y(0)); g.lineTo(A.X(v), A.Y(1.05)); g.stroke(); }); g.setLineDash([]);
+    const fs = v => v.toFixed(sig < .01 ? 4 : 3);
+    g.fillStyle = C.sub; g.font = '12px ' + FONT; g.textBaseline = 'top';
+    g.textAlign = 'right'; g.fillText(fs(.5 - sig), A.X(.5 - sig) - 4, A.Y(1.04));
+    g.textAlign = 'left'; g.fillText(fs(.5 + sig), A.X(.5 + sig) + 4, A.Y(1.04));
+    g.fillStyle = C.ink; g.font = '12.5px ' + FONT; g.textAlign = 'left';
+    g.fillText('점선: n/N = 1/2 ± σ/N', A.X(.02), A.Y(1.0)); g.fillText('σ/N = 1/(2√N) = ' + fs(sig), A.X(.02), A.Y(1.0) + 18);
+    const dots = N2 <= 100;
+    g.strokeStyle = dots ? 'rgba(42,120,214,.35)' : C.blue; g.lineWidth = dots ? 1.2 : 2.2; g.beginPath();
+    const M = Math.min(N2, 1600);
+    for (let j = 0; j <= M; j++) { const n = Math.round(j * N2 / M), x = A.X(n / N2), y = A.Y(Math.exp(lnC(N2, n) - mx)); j ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    if (dots) { g.fillStyle = C.blue; const rr = N2 <= 30 ? 3.5 : N2 <= 60 ? 2.8 : 2.2; for (let n = 0; n <= N2; n++) { g.beginPath(); g.arc(A.X(n / N2), A.Y(Math.exp(lnC(N2, n) - mx)), rr, 0, 7); g.fill(); } }
+    // 스털링
+    const ex = LF[N2], ap = N2 * Math.log(N2) - N2, err = (ex - ap) / ex * 100;
+    document.getElementById('eEx').textContent = ex < 1e4 ? ex.toFixed(2) : Math.round(ex).toLocaleString();
+    document.getElementById('eAp').textContent = ap < 1e4 ? ap.toFixed(2) : Math.round(ap).toLocaleString();
+    document.getElementById('eErr').textContent = err >= .1 ? err.toFixed(1) + '%' : err.toFixed(3) + '%';
+    const [q, W, H] = prep(document.getElementById('eChart'));
+    const B = axes(q, W, H, {x0: 10, x1: 1e5, xlog: true, y0: 0, y1: 16, yt: [0, 4, 8, 12, 16], yf: v => v + '%', xt: [10, 100, 1000, 1e4, 1e5], xf: v => v.toLocaleString(), xl: '입자 수 N (로그 눈금)'});
+    q.strokeStyle = C.orange; q.lineWidth = 2.2; q.beginPath();
+    for (let j = 0; j <= 200; j++) { const n = Math.round(10 ** (1 + j * 4 / 200)), e = (LF[n] - (n * Math.log(n) - n)) / LF[n] * 100; j ? q.lineTo(B.X(n), B.Y(e)) : q.moveTo(B.X(n), B.Y(e)); }
+    q.stroke();
+    q.fillStyle = C.orange; q.strokeStyle = '#fff'; q.lineWidth = 2; q.beginPath(); q.arc(B.X(N2), B.Y(err), 6, 0, 7); q.fill(); q.stroke();
+    q.fillStyle = C.ink; q.font = '12.5px ' + FONT; q.textAlign = 'left'; q.textBaseline = 'bottom';
+    q.fillText('N = ' + N2.toLocaleString() + ' : ' + document.getElementById('eErr').textContent, Math.min(B.X(N2) + 8, W - 130), B.Y(err) - 6);
+    const tx = B.L + B.pw - 8; q.textAlign = 'right'; q.textBaseline = 'top'; q.font = '12.5px ' + FONT;
+    q.fillText('상대 오차 = (ln N! − (N ln N − N)) / ln N!', tx, B.T + 4);
+    q.fillStyle = C.sub; q.font = '12px ' + FONT;
+    q.fillText('N = ' + N2.toLocaleString() + ':  ln N! = ' + document.getElementById('eEx').textContent + ',  N ln N − N = ' + document.getElementById('eAp').textContent, tx, B.T + 24);
+  }
+  document.getElementById('nLog').oninput = draw2;
+
+  // ───────── ③ 가역 vs 자유팽창 ─────────
+  const R = 8.314462618, NA = 6.02214076e23, kB = 1.380649e-23;
+  function draw3() {
+    const n = +document.getElementById('mol').value, T = +document.getElementById('temp').value, r = +document.getElementById('ratio').value;
+    document.getElementById('molV').textContent = n.toFixed(1) + ' mol';
+    document.getElementById('tempV').textContent = T + ' K';
+    document.getElementById('ratioV').textContent = r.toFixed(1);
+    const dS = n * R * Math.log(r), Q = n * R * T * Math.log(r), Nm = n * NA;
+    const f = (v, u) => (Math.abs(v) < 1e-9 ? '0' : v.toFixed(2)) + ' ' + u;
+    document.getElementById('q1').textContent = Math.round(Q).toLocaleString() + ' J';
+    document.getElementById('w1').textContent = Math.round(Q).toLocaleString() + ' J';
+    document.getElementById('g1').textContent = f(dS, 'J/K'); document.getElementById('g2').textContent = f(dS, 'J/K');
+    document.getElementById('u1').textContent = f(-dS, 'J/K');
+    document.getElementById('t1v').textContent = '0 J/K'; document.getElementById('t2v').textContent = f(dS, 'J/K');
+    document.getElementById('mac').textContent = dS.toFixed(2) + ' J/K';
+    document.getElementById('mic').textContent = (Nm * kB * Math.log(r)).toFixed(2) + ' J/K';
+    const e = Nm * Math.log10(r), ee = Math.floor(Math.log10(e));
+    document.getElementById('omr').textContent = '10^(' + (e / 10 ** ee).toFixed(2) + '×10' + sup(ee) + ')';
+
+    // 그림
+    const [g, w, h] = prep(document.getElementById('pDraw'));
+    const half = w / 2, bh = 120, top = 38;
+    g.font = '13px ' + FONT; g.textAlign = 'center'; g.fillStyle = C.ink;
+    g.fillText('가역 등온 팽창', half / 2, 20); g.fillText('자유팽창', half + half / 2, 20);
+    const L0 = 14, Wtot = half - 28, w1 = Wtot / r;
+    // 왼쪽: 실린더 + 피스톤, 열저장체
+    g.fillStyle = '#fff'; g.fillRect(L0, top, Wtot, bh);
+    g.fillStyle = 'rgba(42,120,214,.35)'; g.fillRect(L0, top, w1, bh);
+    g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(L0, top, Wtot + 6, bh);
+    g.fillStyle = '#6b6a66'; g.fillRect(L0 + Wtot, top + 2, 6, bh - 4);
+    g.setLineDash([4, 3]); g.strokeStyle = C.sub; g.lineWidth = 1; g.beginPath(); g.moveTo(L0 + w1, top); g.lineTo(L0 + w1, top + bh); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#fbe4da'; g.fillRect(L0, top + bh + 8, Wtot + 6, 26); g.fillStyle = C.orange; g.fillText('열저장체 T  →  Q 공급', L0 + (Wtot + 6) / 2, top + bh + 26);
+    g.fillStyle = C.sub; g.fillText('V₁', L0 + w1 / 2, top + bh / 2 + 4); g.fillText('V₂', L0 + Wtot - 14, top + 16); g.fillText('→ 피스톤 이동', L0 + (w1 + Wtot) / 2, top + bh / 2 + 4);
+    // 오른쪽: 칸막이 제거
+    const L1 = half + 14;
+    g.fillStyle = '#fff'; g.fillRect(L1, top, Wtot, bh); g.fillStyle = 'rgba(42,120,214,.35)'; g.fillRect(L1, top, w1, bh);
+    g.strokeStyle = C.ink; g.lineWidth = 2; g.strokeRect(L1, top, Wtot, bh);
+    g.setLineDash([4, 3]); g.strokeStyle = C.sub; g.lineWidth = 1; g.beginPath(); g.moveTo(L1 + w1, top); g.lineTo(L1 + w1, top + bh); g.stroke(); g.setLineDash([]);
+    g.fillStyle = C.sub; g.fillText('칸막이 제거 → 진공으로 확산', L1 + Wtot / 2, top + bh + 26); g.fillText('V₁', L1 + w1 / 2, top + bh / 2 + 4); g.fillText('V₂', L1 + Wtot - 14, top + 16); g.fillText('진공', L1 + (w1 + Wtot) / 2, top + bh / 2 + 4);
+
+    // 막대 그래프
+    const [q, W, H] = prep(document.getElementById('bChart'));
+    const top2 = 60, L = 52, Rr = 14, T2 = 26, B2 = 40, pw = W - L - Rr, ph = H - T2 - B2;
+    const Y = v => T2 + (1 - (v + top2) / (2 * top2)) * ph;
+    q.font = '12px ' + FONT;
+    for (let k = -2; k <= 2; k++) { const v = top2 * k / 2; q.strokeStyle = k ? C.line : '#8a8984'; q.lineWidth = 1; q.beginPath(); q.moveTo(L, Y(v)); q.lineTo(L + pw, Y(v)); q.stroke();
+      q.fillStyle = C.sub; q.textAlign = 'right'; q.textBaseline = 'middle'; q.fillText(v.toFixed(0), L - 6, Y(v)); }
+    const groups = [['가역 등온 팽창', [dS, -dS, 0]], ['자유팽창', [dS, 0, dS]]], cols = [C.blue, C.orange, C.green], names = ['기체', '주위', '전체'];
+    groups.forEach(([nm, vals], gi) => {
+      const gx = L + pw * (gi + .5) / 2, bw = Math.min(46, pw / 9);
+      vals.forEach((v, j) => { const x = gx + (j - 1) * (bw + 8) - bw / 2; q.fillStyle = cols[j]; q.fillRect(x, Math.min(Y(0), Y(v)), bw, Math.max(Math.abs(Y(v) - Y(0)), v === 0 ? 2 : 0));
+        q.fillStyle = C.ink; q.textAlign = 'center'; q.textBaseline = v >= 0 ? 'bottom' : 'top'; q.fillText(v.toFixed(2), x + bw / 2, v >= 0 ? Y(v) - 3 : Y(v) + 3); });
+      q.fillStyle = C.ink; q.font = '12.5px ' + FONT; q.textBaseline = 'bottom'; q.fillText(nm, gx, H - 4); q.font = '12px ' + FONT;
+    });
+    names.forEach((nm, j) => { const x = L + 8 + j * 64; q.fillStyle = cols[j]; q.fillRect(x, 6, 12, 12); q.fillStyle = C.sub; q.textAlign = 'left'; q.textBaseline = 'middle'; q.fillText(nm, x + 17, 12); });
+  }
+  ['mol', 'temp', 'ratio'].forEach(id => document.getElementById(id).oninput = draw3);
+
+  function drawAll() { draw1(); draw2(); draw3(); }
+  window.addEventListener('resize', drawAll);
+  reset1(); drawAll(); requestAnimationFrame(loop);
+  window.__sim = {setN: v => { N = v; reset1(); }, run: k => { while (k--) step1(); parts.forEach(p => { p.x = Math.random(); p.y = Math.random(); }); stats1(); draw1(); }};
+})();
+</script>
+</body>
+</html>
